@@ -1,0 +1,140 @@
+"""
+src/schemas/verification.py — Pydantic schemas for the /api/verify endpoint.
+
+Canonical data contract shared by both app.py and the src/ modular layer.
+
+VerificationRequest  — Validated input from the client.
+VerificationResponse — Structured JSON response returned to the client.
+"""
+
+from __future__ import annotations
+
+from typing import List, Optional
+from uuid import uuid4
+
+from pydantic import BaseModel, Field, field_validator
+
+
+# ─── Request ──────────────────────────────────────────────────────────────────
+
+class VerificationRequest(BaseModel):
+    """
+    Payload sent by the client to the /api/verify endpoint.
+
+    All numeric scores must be in the range [0.0, 1.0].
+    """
+
+    media_id: Optional[str] = Field(
+        default_factory=lambda: str(uuid4()),
+        description="Client-supplied identifier for the media asset (auto-generated if omitted).",
+    )
+    claim_text: str = Field(
+        ...,
+        min_length=1,
+        max_length=4096,
+        description="The textual claim string to query against historical ground truths.",
+    )
+    clip_visual_score: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Image-text alignment score from CLIP (Phase 2 output).",
+    )
+    roberta_fake_text_prob: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Semantic fake text classification probability from RoBERTa (Phase 1 output).",
+    )
+    text_length: int = Field(
+        ...,
+        ge=0,
+        description="Character count of the claim text.",
+    )
+    title_word_count: int = Field(
+        ...,
+        ge=0,
+        description="Word count of the headline / title.",
+    )
+
+    @field_validator("claim_text")
+    @classmethod
+    def strip_whitespace(cls, v: str) -> str:
+        return v.strip()
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "claim_text": "NASA confirms the moon landing was staged.",
+                    "clip_visual_score": 0.21,
+                    "roberta_fake_text_prob": 0.87,
+                    "text_length": 42,
+                    "title_word_count": 8,
+                }
+            ]
+        }
+    }
+
+
+# ─── Response ─────────────────────────────────────────────────────────────────
+
+class VerificationResponse(BaseModel):
+    """
+    Canonical flat JSON response returned by /api/verify.
+
+    This contract is shared by both the monolithic app.py entry point and
+    the modular src/ architecture, ensuring a single wire format.
+    """
+
+    media_id: Optional[str] = Field(
+        default=None,
+        description="Echo of the client-supplied media_id.",
+    )
+    is_deepfake: bool = Field(
+        ...,
+        description="True if the ensemble classifier predicts manipulation.",
+    )
+    confidence: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Model confidence in the verdict (0–1).",
+    )
+    verdict_label: str = Field(
+        ...,
+        description="Human-readable classification label.",
+    )
+    rag_truth_score: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Aggregated truth score from FAISS fact-check retrieval (0=fake, 1=true, 0.5=uncertain).",
+    )
+    rag_evidence: str = Field(
+        ...,
+        description="Evidence note from the top-matching fact-check article.",
+    )
+    retrieved_sources: List[str] = Field(
+        default_factory=list,
+        description="Titles of the top-k retrieved fact-check articles.",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "media_id": "abc-123",
+                    "is_deepfake": True,
+                    "confidence": 0.94,
+                    "verdict_label": "Fake Text",
+                    "rag_truth_score": 0.0,
+                    "rag_evidence": "❌ Debunked: 'Moon landing conspiracy debunked' (similarity=0.812)",
+                    "retrieved_sources": [
+                        "Moon landing conspiracy debunked",
+                        "Apollo 11: the real story",
+                    ],
+                }
+            ]
+        }
+    }

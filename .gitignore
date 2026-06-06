@@ -1,0 +1,12 @@
+# Secrets
+.env
+
+# Virtual Environments
+venv/
+__pycache__/
+*.pyc
+
+# Models
+assets/*.pkl
+assets/*.index
+assets/*.json

@@ -1,0 +1,153 @@
+"""
+src/models/xgboost_fusion.py — Late-fusion XGBoost inference wrapper.
+
+Loads the trained multimodal XGBoost classifier and exposes a `predict()`
+method that builds the exact 7-column named DataFrame the model expects,
+returning a typed FusionResult dataclass.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+import xgboost as xgb
+
+logger = logging.getLogger(__name__)
+
+# Map numeric XGBoost class indices → human-readable verdicts.
+# Note: class 4 is intentionally absent — it was not present in training data.
+_VERDICT_MAP: dict[int, str] = {
+    0: "True",
+    1: "Fake Text",
+    2: "Misleading Context",
+    3: "Fake Image",
+    5: "Manipulated Multimodal",
+}
+
+# Exact feature names stored in the trained model (order matters for XGBoost).
+# roberta_prob_0 → P(True), roberta_prob_1 → P(Fake Text), etc.
+_FEATURE_NAMES = [
+    "roberta_prob_0",
+    "roberta_prob_1",
+    "roberta_prob_2",
+    "roberta_prob_3",
+    "roberta_prob_5",
+    "clip_visual_score",
+    "rag_score",
+]
+
+
+@dataclass
+class FusionResult:
+    """Structured output from the XGBoost fusion model."""
+
+    is_deepfake: bool
+    confidence: float
+    verdict_label: str
+    raw_class: int
+
+
+class XGBoostFuser:
+    """
+    Wrapper around the trained XGBoost late-fusion classifier.
+
+    Parameters
+    ----------
+    model_path:
+        Filesystem path to the serialised ``multimodal_xgboost_fuser.json`` file.
+    """
+
+    def __init__(self, model_path: str) -> None:
+        self._model_path = Path(model_path)
+        self._model: xgb.XGBClassifier | None = None
+        self._ready = False
+        self._load()
+
+    # ─── Private ──────────────────────────────────────────────────────────────
+
+    def _load(self) -> None:
+        if not self._model_path.exists():
+            logger.warning(
+                "XGBoost model not found at '%s'. Running in RAG-only fallback mode.",
+                self._model_path,
+            )
+            return
+        try:
+            self._model = xgb.XGBClassifier()
+            self._model.load_model(str(self._model_path))
+            self._ready = True
+            logger.info("XGBoost fusion model loaded from '%s'.", self._model_path)
+        except Exception as exc:
+            logger.exception("Failed to load XGBoost model: %s", exc)
+
+    # ─── Public ───────────────────────────────────────────────────────────────
+
+    @property
+    def is_ready(self) -> bool:
+        """True if the model was loaded successfully."""
+        return self._ready
+
+    def predict(
+        self,
+        roberta_fake_text_prob: float,
+        clip_score: float,
+        rag_score: float,
+    ) -> FusionResult:
+        """
+        Run a single inference pass using the 7 features the model was trained on.
+
+        Parameters
+        ----------
+        roberta_fake_text_prob:
+            RoBERTa class-1 (Fake Text) probability (0–1). Class-0 (True) is
+            derived as its complement; classes 2, 3, 5 default to 0.0 since
+            the API does not expose per-class probabilities for those labels.
+        clip_score:
+            CLIP image-text alignment score (0–1).
+        rag_score:
+            Truth score returned by the RAG retriever (0–1).
+
+        Returns
+        -------
+        FusionResult
+        """
+        if not self._ready or self._model is None:
+            # Graceful degradation: derive verdict from RAG score alone.
+            is_fake = rag_score < 0.5
+            return FusionResult(
+                is_deepfake=is_fake,
+                confidence=round(abs(rag_score - 0.5) * 2, 4),
+                verdict_label="RAG-Only Mode (model unavailable)",
+                raw_class=-1,
+            )
+
+        # Build a named DataFrame that exactly matches the 7 features the model
+        # was trained on. XGBoost 2.x enforces feature-name validation when the
+        # model was trained with named columns — passing an anonymous numpy array
+        # raises `feature_names mismatch`.
+        feature_row = pd.DataFrame([{
+            "roberta_prob_0": 1.0 - roberta_fake_text_prob,  # P(True)
+            "roberta_prob_1": roberta_fake_text_prob,          # P(Fake Text)
+            "roberta_prob_2": 0.0,                             # P(Misleading) — not exposed by API
+            "roberta_prob_3": 0.0,                             # P(Fake Image) — not exposed by API
+            "roberta_prob_5": 0.0,                             # P(Manipulated) — not exposed by API
+            "clip_visual_score": clip_score,
+            "rag_score": rag_score,
+        }])
+
+        raw_class = int(self._model.predict(feature_row)[0])
+        probabilities = self._model.predict_proba(feature_row)[0]
+        confidence = float(probabilities.max())
+        verdict_label = _VERDICT_MAP.get(raw_class, "Unclassified Variance")
+        is_deepfake = raw_class != 0  # class 0 == "True" (not a deepfake)
+
+        return FusionResult(
+            is_deepfake=is_deepfake,
+            confidence=round(confidence, 4),
+            verdict_label=verdict_label,
+            raw_class=raw_class,
+        )

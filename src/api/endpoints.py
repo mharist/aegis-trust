@@ -1,0 +1,81 @@
+"""
+src/api/endpoints.py — API route handlers.
+
+Exposes:
+    POST /api/verify   — Run deepfake verification pipeline
+"""
+
+import logging
+
+from fastapi import APIRouter, HTTPException
+
+from src.models.xgboost_fusion import XGBoostFuser
+from src.models.rag_retriever import RAGRetriever
+from src.schemas.verification import VerificationRequest, VerificationResponse
+from src.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+# Lazy-loaded singletons (initialised on first request if not pre-loaded)
+_fuser: XGBoostFuser | None = None
+_retriever: RAGRetriever | None = None
+
+
+def _get_fuser() -> XGBoostFuser:
+    global _fuser
+    if _fuser is None:
+        _fuser = XGBoostFuser(model_path=settings.XGBOOST_MODEL_PATH)
+    return _fuser
+
+
+def _get_retriever() -> RAGRetriever:
+    global _retriever
+    if _retriever is None:
+        _retriever = RAGRetriever(
+            index_path=settings.FAISS_INDEX_PATH,
+            metadata_path=settings.FAISS_METADATA_PATH,
+        )
+    return _retriever
+
+
+@router.post(
+    "/verify",
+    response_model=VerificationResponse,
+    summary="Verify a media claim for deepfake signals",
+)
+async def verify(payload: VerificationRequest) -> VerificationResponse:
+    """
+    Run the full multimodal deepfake verification pipeline.
+
+    1. Retrieve RAG evidence from the FAISS index.
+    2. Fuse all features with XGBoost to produce a final verdict.
+    """
+    try:
+        retriever = _get_retriever()
+        rag_result = retriever.retrieve(
+            claim_text=payload.claim_text,
+            top_k=settings.RAG_TOP_K,
+        )
+
+        fuser = _get_fuser()
+        fusion_result = fuser.predict(
+            roberta_fake_text_prob=payload.roberta_fake_text_prob,
+            clip_score=payload.clip_visual_score,
+            rag_score=rag_result.truth_score,
+        )
+
+        return VerificationResponse(
+            media_id=payload.media_id,
+            is_deepfake=fusion_result.is_deepfake,
+            confidence=fusion_result.confidence,
+            verdict_label=fusion_result.verdict_label,
+            rag_truth_score=rag_result.truth_score,
+            rag_evidence=rag_result.evidence_notes,
+            retrieved_sources=rag_result.sources,
+        )
+
+    except Exception as exc:
+        logger.exception("Verification pipeline error: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Pipeline error: {exc}") from exc
