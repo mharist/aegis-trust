@@ -1,12 +1,23 @@
-# Secrets
+# Secrets & Environment Configuration
 .env
+.env.local
+.env.*
 
-# Virtual Environments
+# Python & Virtual Environments
 venv/
+.venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
-# Models
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+desktop.ini
+
+# Large Model Assets & Weights (Keep directory structure)
 assets/*.pkl
 assets/*.index
 assets/*.json
+!assets/.gitkeep

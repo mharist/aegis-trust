@@ -25,7 +25,7 @@ try:
 except AttributeError:
     pass
 
-print("Initializing Enterprise Trust & Safety Inference Node...")
+print("Initializing AegisTrust Enterprise Detection Node...")
 
 # ==========================================
 # 1. LIVE ENGINE CORES & STORAGE INITIALIZATION
@@ -66,7 +66,7 @@ else:
 # 2. FASTAPI INTERFACE DESIGN
 # ==========================================
 app = FastAPI(
-    title="Multimodal Fact-Verification & Deepfake Detection Engine",
+    title="AegisTrust — Multimodal Deepfake Detection Engine",
     description="Production-grade API endpoint combining Deep Text Analytics, Image Alignment, and RAG Verification.",
     version="1.0.0"
 )
@@ -159,7 +159,7 @@ async def verify_claim(payload: VerificationRequest):
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Liveness probe — returns 200 OK when the service is up."""
-    return {"status": "ok", "service": "deepfake-trust-node"}
+    return {"status": "ok", "service": "aegistrust"}
 
 
 if __name__ == "__main__":

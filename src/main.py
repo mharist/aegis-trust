@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI):
 
 # ─── App Factory ──────────────────────────────────────────────────────────────
 app = FastAPI(
-    title="Deepfake Trust Node",
+    title="AegisTrust — Enterprise Multimodal Deepfake Detection Engine",
     description=(
         "Multimodal deepfake verification service combining "
         "late-fusion XGBoost and FAISS-backed RAG reasoning."
@@ -66,4 +66,4 @@ app.include_router(verify_router, prefix="/api", tags=["Verification"])
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Liveness probe — returns 200 OK when the service is up."""
-    return {"status": "ok", "service": "deepfake-trust-node"}
+    return {"status": "ok", "service": "aegistrust"}
