@@ -64,6 +64,10 @@ async def verify(payload: VerificationRequest) -> VerificationResponse:
             roberta_fake_text_prob=payload.roberta_fake_text_prob,
             clip_score=payload.clip_visual_score,
             rag_score=rag_result.truth_score,
+            roberta_prob_0=payload.roberta_prob_0,
+            roberta_prob_2=payload.roberta_prob_2,
+            roberta_prob_3=payload.roberta_prob_3,
+            roberta_prob_5=payload.roberta_prob_5,
         )
 
         return VerificationResponse(
