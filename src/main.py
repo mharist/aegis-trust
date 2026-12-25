@@ -13,12 +13,18 @@ Or via the Dockerfile CMD:
 """
 
 from contextlib import asynccontextmanager
+import logging
+import time
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.endpoints import _get_fuser, _get_retriever
 from src.api.endpoints import router as verify_router
+from src.core.security import require_api_key
+
+logger = logging.getLogger("aegistrust")
 
 
 # ─── Lifespan: eager model loading at startup ─────────────────────────────────
@@ -57,9 +63,33 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ─── Request ID & Timing Middleware ──────────────────────────────────────────
+@app.middleware("http")
+async def add_request_id_and_timing(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or str(uuid4())
+    start = time.perf_counter()
+    response = await call_next(request)
+    duration_ms = round((time.perf_counter() - start) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "%s %s status=%s duration_ms=%s request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+        request_id,
+    )
+    return response
+
+
 # ─── Routers ──────────────────────────────────────────────────────────────────
 # Mounts src/api/endpoints.py router at /api, exposing POST /api/verify
-app.include_router(verify_router, prefix="/api", tags=["Verification"])
+app.include_router(
+    verify_router,
+    prefix="/api",
+    tags=["Verification"],
+    dependencies=[Depends(require_api_key)],
+)
 
 
 # ─── Health Probe ─────────────────────────────────────────────────────────────
