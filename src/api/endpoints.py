@@ -9,8 +9,8 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from src.models.xgboost_fusion import XGBoostFuser
-from src.models.rag_retriever import RAGRetriever
+from src.models.xgboost_fusion import FusionResult, XGBoostFuser
+from src.models.rag_retriever import RAGResult, RAGRetriever
 from src.schemas.verification import VerificationRequest, VerificationResponse
 from src.core.config import settings
 
@@ -53,22 +53,38 @@ async def verify(payload: VerificationRequest) -> VerificationResponse:
     2. Fuse all features with XGBoost to produce a final verdict.
     """
     try:
-        retriever = _get_retriever()
-        rag_result = retriever.retrieve(
-            claim_text=payload.claim_text,
-            top_k=settings.RAG_TOP_K,
-        )
+        if settings.ENABLE_RAG:
+            retriever = _get_retriever()
+            rag_result = retriever.retrieve(
+                claim_text=payload.claim_text,
+                top_k=settings.RAG_TOP_K,
+            )
+        else:
+            rag_result = RAGResult(
+                truth_score=0.5,
+                evidence_notes="RAG verification disabled via ENABLE_RAG=false.",
+                sources=[],
+            )
 
-        fuser = _get_fuser()
-        fusion_result = fuser.predict(
-            roberta_fake_text_prob=payload.roberta_fake_text_prob,
-            clip_score=payload.clip_visual_score,
-            rag_score=rag_result.truth_score,
-            roberta_prob_0=payload.roberta_prob_0,
-            roberta_prob_2=payload.roberta_prob_2,
-            roberta_prob_3=payload.roberta_prob_3,
-            roberta_prob_5=payload.roberta_prob_5,
-        )
+        if settings.ENABLE_XGBOOST_FUSION:
+            fuser = _get_fuser()
+            fusion_result = fuser.predict(
+                roberta_fake_text_prob=payload.roberta_fake_text_prob,
+                clip_score=payload.clip_visual_score,
+                rag_score=rag_result.truth_score,
+                roberta_prob_0=payload.roberta_prob_0,
+                roberta_prob_2=payload.roberta_prob_2,
+                roberta_prob_3=payload.roberta_prob_3,
+                roberta_prob_5=payload.roberta_prob_5,
+            )
+        else:
+            is_fake = rag_result.truth_score < 0.5
+            fusion_result = FusionResult(
+                is_deepfake=is_fake,
+                confidence=round(abs(rag_result.truth_score - 0.5) * 2, 4),
+                verdict_label="XGBoost Fusion Disabled (RAG-only)",
+                raw_class=-1,
+            )
 
         return VerificationResponse(
             media_id=payload.media_id,
