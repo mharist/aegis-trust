@@ -73,7 +73,6 @@ Evaluated on **154,348 aligned multimodal samples** (with 38,587 test samples) d
 
 ```
 AegisTrust/
-├── app.py                     # Primary FastAPI microservice entry point
 ├── etl_pipeline.py            # Automated RSS scraping & FAISS vector update ETL
 ├── Dockerfile                 # Multi-stage production container setup
 ├── requirements.txt           # Verified dependency matrix
@@ -135,7 +134,7 @@ Ensure the model files are present in the `assets/` directory:
 ### 4. Run the API
 
 ```bash
-python app.py
+uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 - API Server: `http://localhost:8000`
 - Interactive OpenAPI Docs: `http://localhost:8000/docs`

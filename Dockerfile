@@ -40,7 +40,6 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Copy application code and pre-trained ML model assets
 COPY ./src /app/src
 COPY ./assets /app/assets
-COPY app.py /app/app.py
 
 # ==========================================
 # 5. LIVENESS CHECK
