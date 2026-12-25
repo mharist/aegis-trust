@@ -80,3 +80,28 @@ def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    assert "X-Request-ID" in response.headers
+
+
+def test_api_key_auth_enforced_when_configured(monkeypatch):
+    """Test that X-API-Key is required when API_SECRET_KEY is set."""
+    from src.core.config import settings
+
+    monkeypatch.setattr(settings, "API_SECRET_KEY", "super-secret-key")
+
+    unauthorized = client.post("/api/verify", json=_VALID_PAYLOAD)
+    assert unauthorized.status_code == 401
+
+    wrong_key = client.post(
+        "/api/verify",
+        json=_VALID_PAYLOAD,
+        headers={"X-API-Key": "wrong-key"},
+    )
+    assert wrong_key.status_code == 401
+
+    authorized = client.post(
+        "/api/verify",
+        json=_VALID_PAYLOAD,
+        headers={"X-API-Key": "super-secret-key"},
+    )
+    assert authorized.status_code == 200
