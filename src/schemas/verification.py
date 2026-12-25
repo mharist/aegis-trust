@@ -9,11 +9,9 @@ VerificationResponse — Structured JSON response returned to the client.
 
 from __future__ import annotations
 
-from typing import List, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
-
 
 # ─── Request ──────────────────────────────────────────────────────────────────
 
@@ -24,7 +22,7 @@ class VerificationRequest(BaseModel):
     All numeric scores must be in the range [0.0, 1.0].
     """
 
-    media_id: Optional[str] = Field(
+    media_id: str | None = Field(
         default_factory=lambda: str(uuid4()),
         description="Client-supplied identifier for the media asset (auto-generated if omitted).",
     )
@@ -46,7 +44,7 @@ class VerificationRequest(BaseModel):
         le=1.0,
         description="Semantic fake text classification probability from RoBERTa (class 1).",
     )
-    roberta_prob_0: Optional[float] = Field(
+    roberta_prob_0: float | None = Field(
         default=None,
         ge=0.0,
         le=1.0,
@@ -70,12 +68,12 @@ class VerificationRequest(BaseModel):
         le=1.0,
         description="Optional RoBERTa class-5 (Manipulated Multimodal) probability.",
     )
-    text_length: Optional[int] = Field(
+    text_length: int | None = Field(
         default=None,
         ge=0,
         description="Optional character count metadata (not used by the current 7-feature XGBoost model).",
     )
-    title_word_count: Optional[int] = Field(
+    title_word_count: int | None = Field(
         default=None,
         ge=0,
         description="Optional word count metadata (not used by the current 7-feature XGBoost model).",
@@ -111,7 +109,7 @@ class VerificationResponse(BaseModel):
     the modular src/ architecture, ensuring a single wire format.
     """
 
-    media_id: Optional[str] = Field(
+    media_id: str | None = Field(
         default=None,
         description="Echo of the client-supplied media_id.",
     )
@@ -139,7 +137,7 @@ class VerificationResponse(BaseModel):
         ...,
         description="Evidence note from the top-matching fact-check article.",
     )
-    retrieved_sources: List[str] = Field(
+    retrieved_sources: list[str] = Field(
         default_factory=list,
         description="Titles of the top-k retrieved fact-check articles.",
     )

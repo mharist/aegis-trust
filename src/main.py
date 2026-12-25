@@ -17,8 +17,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api.endpoints import router as verify_router, _get_fuser, _get_retriever
-from src.core.config import settings
+from src.api.endpoints import _get_fuser, _get_retriever
+from src.api.endpoints import router as verify_router
 
 
 # ─── Lifespan: eager model loading at startup ─────────────────────────────────

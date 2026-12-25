@@ -20,8 +20,8 @@ from pathlib import Path
 # We redirect those imports to the equivalent `numpy.core.*` sub-modules
 # BEFORE any pickle.load() call.
 import numpy.core
-import numpy.core.numeric
 import numpy.core.multiarray
+import numpy.core.numeric
 
 sys.modules.setdefault("numpy._core", numpy.core)
 sys.modules.setdefault("numpy._core.numeric", numpy.core.numeric)
@@ -94,8 +94,8 @@ class RAGRetriever:
 
             self._ready = True
             logger.info("RAGRetriever ready — %d vectors indexed.", self._index.ntotal)
-        except Exception as exc:
-            logger.exception("Failed to load RAG assets: %s", exc)
+        except Exception:
+            logger.exception("Failed to load RAG assets")
 
     # ─── Public ───────────────────────────────────────────────────────────────
 
