@@ -44,17 +44,41 @@ class VerificationRequest(BaseModel):
         ...,
         ge=0.0,
         le=1.0,
-        description="Semantic fake text classification probability from RoBERTa (Phase 1 output).",
+        description="Semantic fake text classification probability from RoBERTa (class 1).",
     )
-    text_length: int = Field(
-        ...,
-        ge=0,
-        description="Character count of the claim text.",
+    roberta_prob_0: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-0 (True) probability. Defaults to 1 - roberta_fake_text_prob.",
     )
-    title_word_count: int = Field(
-        ...,
+    roberta_prob_2: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-2 (Misleading Context) probability.",
+    )
+    roberta_prob_3: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-3 (Fake Image) probability.",
+    )
+    roberta_prob_5: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-5 (Manipulated Multimodal) probability.",
+    )
+    text_length: Optional[int] = Field(
+        default=None,
         ge=0,
-        description="Word count of the headline / title.",
+        description="Optional character count metadata (not used by the current 7-feature XGBoost model).",
+    )
+    title_word_count: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Optional word count metadata (not used by the current 7-feature XGBoost model).",
     )
 
     @field_validator("claim_text")

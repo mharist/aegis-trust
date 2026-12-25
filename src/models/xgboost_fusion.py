@@ -96,6 +96,10 @@ class XGBoostFuser:
         roberta_fake_text_prob: float,
         clip_score: float,
         rag_score: float,
+        roberta_prob_0: float | None = None,
+        roberta_prob_2: float = 0.0,
+        roberta_prob_3: float = 0.0,
+        roberta_prob_5: float = 0.0,
     ) -> FusionResult:
         """
         Run a single inference pass using the 7 features the model was trained on.
@@ -103,13 +107,20 @@ class XGBoostFuser:
         Parameters
         ----------
         roberta_fake_text_prob:
-            RoBERTa class-1 (Fake Text) probability (0–1). Class-0 (True) is
-            derived as its complement; classes 2, 3, 5 default to 0.0 since
-            the API does not expose per-class probabilities for those labels.
+            RoBERTa class-1 (Fake Text) probability (0–1).
         clip_score:
             CLIP image-text alignment score (0–1).
         rag_score:
             Truth score returned by the RAG retriever (0–1).
+        roberta_prob_0:
+            Optional RoBERTa class-0 (True) probability. Defaults to
+            ``1.0 - roberta_fake_text_prob`` when omitted.
+        roberta_prob_2:
+            Optional RoBERTa class-2 (Misleading Context) probability.
+        roberta_prob_3:
+            Optional RoBERTa class-3 (Fake Image) probability.
+        roberta_prob_5:
+            Optional RoBERTa class-5 (Manipulated Multimodal) probability.
 
         Returns
         -------
@@ -129,12 +140,13 @@ class XGBoostFuser:
         # was trained on. XGBoost 2.x enforces feature-name validation when the
         # model was trained with named columns — passing an anonymous numpy array
         # raises `feature_names mismatch`.
+        prob_0 = (1.0 - roberta_fake_text_prob) if roberta_prob_0 is None else roberta_prob_0
         feature_row = pd.DataFrame([{
-            "roberta_prob_0": 1.0 - roberta_fake_text_prob,  # P(True)
-            "roberta_prob_1": roberta_fake_text_prob,          # P(Fake Text)
-            "roberta_prob_2": 0.0,                             # P(Misleading) — not exposed by API
-            "roberta_prob_3": 0.0,                             # P(Fake Image) — not exposed by API
-            "roberta_prob_5": 0.0,                             # P(Manipulated) — not exposed by API
+            "roberta_prob_0": prob_0,                  # P(True)
+            "roberta_prob_1": roberta_fake_text_prob,  # P(Fake Text)
+            "roberta_prob_2": roberta_prob_2,          # P(Misleading)
+            "roberta_prob_3": roberta_prob_3,          # P(Fake Image)
+            "roberta_prob_5": roberta_prob_5,          # P(Manipulated)
             "clip_visual_score": clip_score,
             "rag_score": rag_score,
         }])
