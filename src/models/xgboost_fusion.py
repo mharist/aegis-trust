@@ -9,7 +9,6 @@ returning a typed FusionResult dataclass.
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,8 +80,8 @@ class XGBoostFuser:
             self._model.load_model(str(self._model_path))
             self._ready = True
             logger.info("XGBoost fusion model loaded from '%s'.", self._model_path)
-        except Exception as exc:
-            logger.exception("Failed to load XGBoost model: %s", exc)
+        except Exception:
+            logger.exception("Failed to load XGBoost model")
 
     # ─── Public ───────────────────────────────────────────────────────────────
 

@@ -9,10 +9,10 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from src.models.xgboost_fusion import FusionResult, XGBoostFuser
-from src.models.rag_retriever import RAGResult, RAGRetriever
-from src.schemas.verification import VerificationRequest, VerificationResponse
 from src.core.config import settings
+from src.models.rag_retriever import RAGResult, RAGRetriever
+from src.models.xgboost_fusion import FusionResult, XGBoostFuser
+from src.schemas.verification import VerificationRequest, VerificationResponse
 
 logger = logging.getLogger(__name__)
 
@@ -97,5 +97,5 @@ async def verify(payload: VerificationRequest) -> VerificationResponse:
         )
 
     except Exception as exc:
-        logger.exception("Verification pipeline error: %s", exc)
+        logger.exception("Verification pipeline error")
         raise HTTPException(status_code=500, detail=f"Pipeline error: {exc}") from exc

@@ -1,6 +1,6 @@
 # tests/test_api.py
-import pytest
 from fastapi.testclient import TestClient
+
 from src.main import app
 
 # Initialize the test client pointing to your FastAPI application instance
