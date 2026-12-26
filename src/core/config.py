@@ -38,8 +38,10 @@ class Settings(BaseSettings):
     FAISS_METADATA_PATH: str = Field(default="assets/snopes_metadata.pkl")
 
     # ─── RAG / LLM ────────────────────────────────────────────────────────────
-    OPENAI_API_KEY: str = Field(default="")
-    OPENAI_MODEL: str = Field(default="gpt-4o-mini")
+    GROQ_API_KEY: str = Field(default="")
+    GROQ_MODEL: str = Field(default="llama-3.1-8b-instant")
+    GEMINI_API_KEY: str = Field(default="")
+    GEMINI_MODEL: str = Field(default="gemini-2.5-flash")
     RAG_TOP_K: int = Field(default=5)
 
     # ─── Feature Flags ────────────────────────────────────────────────────────
