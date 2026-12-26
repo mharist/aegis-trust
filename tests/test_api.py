@@ -105,3 +105,21 @@ def test_api_key_auth_enforced_when_configured(monkeypatch):
         headers={"X-API-Key": "super-secret-key"},
     )
     assert authorized.status_code == 200
+
+
+def test_verify_batch_endpoint_success():
+    """Test that /api/verify/batch processes multiple claims and returns ordered results."""
+    response = client.post(
+        "/api/verify/batch",
+        json={"items": [_VALID_PAYLOAD, _VALID_PAYLOAD]},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 2
+    assert len(data["results"]) == 2
+
+
+def test_verify_batch_endpoint_empty_list():
+    """Test that /api/verify/batch rejects an empty items list with 422."""
+    response = client.post("/api/verify/batch", json={"items": []})
+    assert response.status_code == 422

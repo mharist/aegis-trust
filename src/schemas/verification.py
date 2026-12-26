@@ -146,6 +146,27 @@ class VerificationResponse(BaseModel):
         description="Optional TreeSHAP per-feature attribution scores for the predicted class.",
     )
 
+
+class BatchVerificationRequest(BaseModel):
+    """Batch payload containing 1 to 50 verification requests."""
+
+    items: list[VerificationRequest] = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="List of claims to verify (1–50 items per batch).",
+    )
+
+
+class BatchVerificationResponse(BaseModel):
+    """Batch response containing ordered verification results."""
+
+    total: int = Field(..., ge=1, description="Number of verified items.")
+    results: list[VerificationResponse] = Field(
+        ...,
+        description="Ordered verification results matching the input items.",
+    )
+
     model_config = {
         "json_schema_extra": {
             "examples": [
