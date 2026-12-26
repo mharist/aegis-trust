@@ -19,9 +19,11 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 
 from src.api.endpoints import _get_fuser, _get_retriever
 from src.api.endpoints import router as verify_router
+from src.core.metrics import metrics
 from src.core.security import require_api_key
 
 logger = logging.getLogger("aegistrust")
@@ -71,6 +73,7 @@ async def add_request_id_and_timing(request: Request, call_next):
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
     response.headers["X-Request-ID"] = request_id
+    metrics.record_request(request.method, request.url.path, response.status_code, duration_ms)
     logger.info(
         "%s %s status=%s duration_ms=%s request_id=%s",
         request.method,
@@ -92,8 +95,17 @@ app.include_router(
 )
 
 
-# ─── Health Probe ─────────────────────────────────────────────────────────────
+# ─── Health & Metrics Probes ──────────────────────────────────────────────────
 @app.get("/health", tags=["Health"])
 async def health_check():
     """Liveness probe — returns 200 OK when the service is up."""
     return {"status": "ok", "service": "aegistrust"}
+
+
+@app.get("/metrics", tags=["Observability"], response_class=PlainTextResponse)
+async def prometheus_metrics():
+    """Expose Prometheus-compatible text metrics."""
+    return PlainTextResponse(
+        content=metrics.render_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
