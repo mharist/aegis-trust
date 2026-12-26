@@ -141,6 +141,10 @@ class VerificationResponse(BaseModel):
         default_factory=list,
         description="Titles of the top-k retrieved fact-check articles.",
     )
+    feature_contributions: dict[str, float] | None = Field(
+        default=None,
+        description="Optional TreeSHAP per-feature attribution scores for the predicted class.",
+    )
 
     model_config = {
         "json_schema_extra": {

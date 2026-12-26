@@ -94,6 +94,7 @@ async def verify(payload: VerificationRequest) -> VerificationResponse:
             rag_truth_score=rag_result.truth_score,
             rag_evidence=rag_result.evidence_notes,
             retrieved_sources=rag_result.sources,
+            feature_contributions=fusion_result.feature_contributions,
         )
 
     except Exception as exc:

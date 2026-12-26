@@ -31,6 +31,7 @@ def test_xgboost_fuser_graceful_fallback_when_model_missing(tmp_path):
     assert fake_result.is_deepfake is True
     assert fake_result.raw_class == -1
     assert 0.0 <= fake_result.confidence <= 1.0
+    assert fake_result.feature_contributions is None
 
     true_result = fuser.predict(
         roberta_fake_text_prob=0.1,
