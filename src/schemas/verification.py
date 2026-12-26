@@ -145,6 +145,10 @@ class VerificationResponse(BaseModel):
         default=None,
         description="Optional TreeSHAP per-feature attribution scores for the predicted class.",
     )
+    llm_explanation: str | None = Field(
+        default=None,
+        description="Optional 1-sentence RAG explanation from Groq (primary) or Gemini (fallback).",
+    )
 
 
 class BatchVerificationRequest(BaseModel):

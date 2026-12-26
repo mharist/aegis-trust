@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 
 from src.core.config import settings
 from src.core.metrics import metrics
+from src.models.llm_explainer import generate_explanation
 from src.models.rag_retriever import RAGResult, RAGRetriever
 from src.models.xgboost_fusion import FusionResult, XGBoostFuser
 from src.schemas.verification import (
@@ -82,6 +83,11 @@ def _run_verification(payload: VerificationRequest) -> VerificationResponse:
         )
 
     metrics.record_verification(fusion_result.is_deepfake)
+    llm_explanation = generate_explanation(
+        claim_text=payload.claim_text,
+        verdict_label=fusion_result.verdict_label,
+        sources=rag_result.sources,
+    )
 
     return VerificationResponse(
         media_id=payload.media_id,
@@ -92,6 +98,7 @@ def _run_verification(payload: VerificationRequest) -> VerificationResponse:
         rag_evidence=rag_result.evidence_notes,
         retrieved_sources=rag_result.sources,
         feature_contributions=fusion_result.feature_contributions,
+        llm_explanation=llm_explanation,
     )
 
 

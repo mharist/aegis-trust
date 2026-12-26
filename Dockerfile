@@ -42,6 +42,7 @@ WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=aegis:aegis ./src /app/src
+COPY --chown=aegis:aegis ./scripts /app/scripts
 COPY --chown=aegis:aegis ./assets /app/assets
 
 USER aegis
@@ -51,4 +52,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 
 EXPOSE ${PORT}
 
-CMD ["sh", "-c", "uvicorn src.main:app --host 0.0.0.0 --port ${PORT}"]
+CMD ["sh", "-c", "python scripts/download_assets.py && uvicorn src.main:app --host 0.0.0.0 --port ${PORT}"]
