@@ -48,6 +48,7 @@ class FusionResult:
     confidence: float
     verdict_label: str
     raw_class: int
+    feature_contributions: dict[str, float] | None = None
 
 
 class XGBoostFuser:
@@ -156,9 +157,34 @@ class XGBoostFuser:
         verdict_label = _VERDICT_MAP.get(raw_class, "Unclassified Variance")
         is_deepfake = raw_class != 0  # class 0 == "True" (not a deepfake)
 
+        contributions = self._compute_shap_contributions(feature_row, int(probabilities.argmax()))
+
         return FusionResult(
             is_deepfake=is_deepfake,
             confidence=round(confidence, 4),
             verdict_label=verdict_label,
             raw_class=raw_class,
+            feature_contributions=contributions,
         )
+
+    def _compute_shap_contributions(
+        self, feature_row: pd.DataFrame, class_idx: int
+    ) -> dict[str, float] | None:
+        """Compute native TreeSHAP feature attributions via XGBoost pred_contribs."""
+        if self._model is None:
+            return None
+        try:
+            booster = self._model.get_booster()
+            dmatrix = xgb.DMatrix(feature_row)
+            contribs = booster.predict(dmatrix, pred_contribs=True)
+            if contribs.ndim == 3:
+                row_contribs = contribs[0, class_idx, : len(_FEATURE_NAMES)]
+            else:
+                row_contribs = contribs[0, : len(_FEATURE_NAMES)]
+            return {
+                name: round(float(val), 4)
+                for name, val in zip(_FEATURE_NAMES, row_contribs)
+            }
+        except Exception:
+            logger.exception("Failed to compute SHAP feature contributions")
+            return None
