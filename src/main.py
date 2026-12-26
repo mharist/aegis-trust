@@ -12,9 +12,9 @@ Or via the Dockerfile CMD:
     sh -c "uvicorn src.main:app --host 0.0.0.0 --port ${PORT}"
 """
 
-from contextlib import asynccontextmanager
 import logging
 import time
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Request
