@@ -18,7 +18,7 @@ A production-grade, microservice-based **Multimodal Deepfake Detection & Informa
 - **3-Phase Multimodal Architecture**:
   - **Phase 1 (Text Expert)**: Fine-tuned `roberta-base` with custom weighted Cross-Entropy Loss to counter heavy class imbalance (**81.12% Accuracy, 75.61% F1-Macro**).
   - **Phase 2 (Visual Expert)**: Parallelized `openai/clip-vit-base-patch32` multi-GPU extraction computing L2-normalized cross-modal similarity across 192,935 image-text pairs.
-  - **Phase 3 (Late-Fusion RAG Ensemble)**: Optuna-hyperparameter-tuned XGBoost Classifier fusing 10-dimensional feature matrices (RoBERTa class probabilities, CLIP visual score, text structure metadata, and FAISS RAG truth scores) with Dampened Sample Weighting ($\sqrt{w}$), boosting performance to **98.19% Accuracy / 97.38% F1-Macro**.
+  - **Phase 3 (Late-Fusion RAG Ensemble)**: Optuna-hyperparameter-tuned XGBoost Classifier fusing a 7-feature matrix (5 RoBERTa class probabilities, CLIP visual score, and FAISS RAG truth score) with Dampened Sample Weighting ($\sqrt{w}$), boosting performance to **98.19% Accuracy / 97.38% F1-Macro**.
 - **Real-Time RAG Verification**: FAISS vector index (`all-MiniLM-L6-v2`) querying verified historical fact-checks from Snopes, PolitiFact, and FullFact feeds.
 - **Explainable AI (XAI)**: Integrated SHAP (SHapley Additive exPlanations) tree explainer for transparent feature attribution and decision confidence profiling.
 - **Enterprise-Ready Microservice**: Production FastAPI architecture with asynchronous lifespans, input validation via Pydantic v2, liveness health checks, unit test suites, and multi-platform Docker containerization.
@@ -33,10 +33,9 @@ graph TD
     A --> C[Phase 2: CLIP ViT-Base Image-Text Matcher]
     A --> D[RAG Retriever: FAISS + MiniLM-L6-v2]
     
-    B -->|5 Class Probabilities| E[10-Feature Enriched RAG Fusion Matrix]
+    B -->|5 Class Probabilities| E[7-Feature RAG Fusion Matrix]
     C -->|Cross-Modal Cosine Score| E
     D -->|FAISS Semantic Truth Score| E
-    A -->|Text & Word Count Metadata| E
     
     E --> F[Phase 3: Optuna-Tuned XGBoost Ensemble]
     F --> G[Verdict Classifier & Confidence Profiler]
@@ -73,7 +72,6 @@ Evaluated on **154,348 aligned multimodal samples** (with 38,587 test samples) d
 
 ```
 AegisTrust/
-├── app.py                     # Primary FastAPI microservice entry point
 ├── etl_pipeline.py            # Automated RSS scraping & FAISS vector update ETL
 ├── Dockerfile                 # Multi-stage production container setup
 ├── requirements.txt           # Verified dependency matrix
@@ -135,7 +133,7 @@ Ensure the model files are present in the `assets/` directory:
 ### 4. Run the API
 
 ```bash
-python app.py
+uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 - API Server: `http://localhost:8000`
 - Interactive OpenAPI Docs: `http://localhost:8000/docs`

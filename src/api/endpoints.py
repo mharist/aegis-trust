@@ -9,10 +9,16 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from src.models.xgboost_fusion import XGBoostFuser
-from src.models.rag_retriever import RAGRetriever
-from src.schemas.verification import VerificationRequest, VerificationResponse
 from src.core.config import settings
+from src.core.metrics import metrics
+from src.models.rag_retriever import RAGResult, RAGRetriever
+from src.models.xgboost_fusion import FusionResult, XGBoostFuser
+from src.schemas.verification import (
+    BatchVerificationRequest,
+    BatchVerificationResponse,
+    VerificationRequest,
+    VerificationResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +46,55 @@ def _get_retriever() -> RAGRetriever:
     return _retriever
 
 
+def _run_verification(payload: VerificationRequest) -> VerificationResponse:
+    """Execute RAG retrieval and XGBoost fusion for a single claim."""
+    if settings.ENABLE_RAG:
+        retriever = _get_retriever()
+        rag_result = retriever.retrieve(
+            claim_text=payload.claim_text,
+            top_k=settings.RAG_TOP_K,
+        )
+    else:
+        rag_result = RAGResult(
+            truth_score=0.5,
+            evidence_notes="RAG verification disabled via ENABLE_RAG=false.",
+            sources=[],
+        )
+
+    if settings.ENABLE_XGBOOST_FUSION:
+        fuser = _get_fuser()
+        fusion_result = fuser.predict(
+            roberta_fake_text_prob=payload.roberta_fake_text_prob,
+            clip_score=payload.clip_visual_score,
+            rag_score=rag_result.truth_score,
+            roberta_prob_0=payload.roberta_prob_0,
+            roberta_prob_2=payload.roberta_prob_2,
+            roberta_prob_3=payload.roberta_prob_3,
+            roberta_prob_5=payload.roberta_prob_5,
+        )
+    else:
+        is_fake = rag_result.truth_score < 0.5
+        fusion_result = FusionResult(
+            is_deepfake=is_fake,
+            confidence=round(abs(rag_result.truth_score - 0.5) * 2, 4),
+            verdict_label="XGBoost Fusion Disabled (RAG-only)",
+            raw_class=-1,
+        )
+
+    metrics.record_verification(fusion_result.is_deepfake)
+
+    return VerificationResponse(
+        media_id=payload.media_id,
+        is_deepfake=fusion_result.is_deepfake,
+        confidence=fusion_result.confidence,
+        verdict_label=fusion_result.verdict_label,
+        rag_truth_score=rag_result.truth_score,
+        rag_evidence=rag_result.evidence_notes,
+        retrieved_sources=rag_result.sources,
+        feature_contributions=fusion_result.feature_contributions,
+    )
+
+
 @router.post(
     "/verify",
     response_model=VerificationResponse,
@@ -53,29 +108,22 @@ async def verify(payload: VerificationRequest) -> VerificationResponse:
     2. Fuse all features with XGBoost to produce a final verdict.
     """
     try:
-        retriever = _get_retriever()
-        rag_result = retriever.retrieve(
-            claim_text=payload.claim_text,
-            top_k=settings.RAG_TOP_K,
-        )
-
-        fuser = _get_fuser()
-        fusion_result = fuser.predict(
-            roberta_fake_text_prob=payload.roberta_fake_text_prob,
-            clip_score=payload.clip_visual_score,
-            rag_score=rag_result.truth_score,
-        )
-
-        return VerificationResponse(
-            media_id=payload.media_id,
-            is_deepfake=fusion_result.is_deepfake,
-            confidence=fusion_result.confidence,
-            verdict_label=fusion_result.verdict_label,
-            rag_truth_score=rag_result.truth_score,
-            rag_evidence=rag_result.evidence_notes,
-            retrieved_sources=rag_result.sources,
-        )
-
+        return _run_verification(payload)
     except Exception as exc:
-        logger.exception("Verification pipeline error: %s", exc)
+        logger.exception("Verification pipeline error")
+        raise HTTPException(status_code=500, detail=f"Pipeline error: {exc}") from exc
+
+
+@router.post(
+    "/verify/batch",
+    response_model=BatchVerificationResponse,
+    summary="Verify a batch of media claims (up to 50)",
+)
+async def verify_batch(payload: BatchVerificationRequest) -> BatchVerificationResponse:
+    """Run the multimodal verification pipeline for a batch of claims."""
+    try:
+        results = [_run_verification(item) for item in payload.items]
+        return BatchVerificationResponse(total=len(results), results=results)
+    except Exception as exc:
+        logger.exception("Batch verification pipeline error")
         raise HTTPException(status_code=500, detail=f"Pipeline error: {exc}") from exc

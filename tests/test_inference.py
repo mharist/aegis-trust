@@ -1,29 +1,43 @@
 # tests/test_inference.py
-import pytest
-import numpy as np
-from app import calculate_rag_score
+from src.models.rag_retriever import RAGRetriever
+from src.models.xgboost_fusion import XGBoostFuser
 
-def test_rag_exact_match_logic():
-    """
-    Verify that our retrieval scoring logic behaves predictably.
-    """
-    # A claim that we know perfectly matches your vector database context
-    known_true_claim = "Nearly 4K COVID-19 Patients in Massachusetts Had Been Vaccinated."
-    
-    score, reasoning = calculate_rag_score(known_true_claim)
-    
-    # Assert that a match is found and scores appropriately
-    assert score in [0.0, 0.5, 1.0]
-    assert isinstance(reasoning, str)
 
-def test_rag_completely_unrelated_claim():
-    """
-    Verify that an entirely random claim drops to a neutral 0.5 baseline score.
-    """
-    random_claim = "The stock market value of classic cars increased by twenty percent in Tokyo."
-    
-    score, reasoning = calculate_rag_score(random_claim)
-    
-    # Unrelated text should trigger the 0.5 fallback condition
-    assert score == 0.5
-    assert "No high-confidence historical records" in reasoning
+def test_rag_graceful_fallback_when_assets_missing(tmp_path):
+    """Verify RAGRetriever returns a neutral 0.5 score when assets are unavailable."""
+    retriever = RAGRetriever(
+        index_path=str(tmp_path / "missing.index"),
+        metadata_path=str(tmp_path / "missing.pkl"),
+    )
+
+    assert not retriever.is_ready
+    result = retriever.retrieve("Any claim text")
+    assert result.truth_score == 0.5
+    assert isinstance(result.evidence_notes, str)
+    assert result.sources == []
+
+
+def test_xgboost_fuser_graceful_fallback_when_model_missing(tmp_path):
+    """Verify XGBoostFuser falls back to RAG-only mode when model weights are missing."""
+    fuser = XGBoostFuser(model_path=str(tmp_path / "missing_model.json"))
+
+    assert not fuser.is_ready
+
+    fake_result = fuser.predict(
+        roberta_fake_text_prob=0.9,
+        clip_score=0.2,
+        rag_score=0.0,
+    )
+    assert fake_result.is_deepfake is True
+    assert fake_result.raw_class == -1
+    assert 0.0 <= fake_result.confidence <= 1.0
+    assert fake_result.feature_contributions is None
+
+    true_result = fuser.predict(
+        roberta_fake_text_prob=0.1,
+        clip_score=0.9,
+        rag_score=1.0,
+    )
+    assert true_result.is_deepfake is False
+    assert true_result.raw_class == -1
+    assert 0.0 <= true_result.confidence <= 1.0

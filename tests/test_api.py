@@ -1,7 +1,7 @@
 # tests/test_api.py
-import pytest
 from fastapi.testclient import TestClient
-from app import app
+
+from src.main import app
 
 # Initialize the test client pointing to your FastAPI application instance
 client = TestClient(app)
@@ -80,3 +80,54 @@ def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    assert "X-Request-ID" in response.headers
+
+
+def test_api_key_auth_enforced_when_configured(monkeypatch):
+    """Test that X-API-Key is required when API_SECRET_KEY is set."""
+    from src.core.config import settings
+
+    monkeypatch.setattr(settings, "API_SECRET_KEY", "super-secret-key")
+
+    unauthorized = client.post("/api/verify", json=_VALID_PAYLOAD)
+    assert unauthorized.status_code == 401
+
+    wrong_key = client.post(
+        "/api/verify",
+        json=_VALID_PAYLOAD,
+        headers={"X-API-Key": "wrong-key"},
+    )
+    assert wrong_key.status_code == 401
+
+    authorized = client.post(
+        "/api/verify",
+        json=_VALID_PAYLOAD,
+        headers={"X-API-Key": "super-secret-key"},
+    )
+    assert authorized.status_code == 200
+
+
+def test_verify_batch_endpoint_success():
+    """Test that /api/verify/batch processes multiple claims and returns ordered results."""
+    response = client.post(
+        "/api/verify/batch",
+        json={"items": [_VALID_PAYLOAD, _VALID_PAYLOAD]},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 2
+    assert len(data["results"]) == 2
+
+
+def test_verify_batch_endpoint_empty_list():
+    """Test that /api/verify/batch rejects an empty items list with 422."""
+    response = client.post("/api/verify/batch", json={"items": []})
+    assert response.status_code == 422
+
+
+def test_metrics_endpoint():
+    """Test that /metrics returns Prometheus-formatted counters."""
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "aegistrust_requests_total" in response.text
+    assert "aegistrust_verifications_total" in response.text

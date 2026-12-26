@@ -9,11 +9,9 @@ VerificationResponse — Structured JSON response returned to the client.
 
 from __future__ import annotations
 
-from typing import List, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
-
 
 # ─── Request ──────────────────────────────────────────────────────────────────
 
@@ -24,7 +22,7 @@ class VerificationRequest(BaseModel):
     All numeric scores must be in the range [0.0, 1.0].
     """
 
-    media_id: Optional[str] = Field(
+    media_id: str | None = Field(
         default_factory=lambda: str(uuid4()),
         description="Client-supplied identifier for the media asset (auto-generated if omitted).",
     )
@@ -44,17 +42,41 @@ class VerificationRequest(BaseModel):
         ...,
         ge=0.0,
         le=1.0,
-        description="Semantic fake text classification probability from RoBERTa (Phase 1 output).",
+        description="Semantic fake text classification probability from RoBERTa (class 1).",
     )
-    text_length: int = Field(
-        ...,
-        ge=0,
-        description="Character count of the claim text.",
+    roberta_prob_0: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-0 (True) probability. Defaults to 1 - roberta_fake_text_prob.",
     )
-    title_word_count: int = Field(
-        ...,
+    roberta_prob_2: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-2 (Misleading Context) probability.",
+    )
+    roberta_prob_3: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-3 (Fake Image) probability.",
+    )
+    roberta_prob_5: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Optional RoBERTa class-5 (Manipulated Multimodal) probability.",
+    )
+    text_length: int | None = Field(
+        default=None,
         ge=0,
-        description="Word count of the headline / title.",
+        description="Optional character count metadata (not used by the current 7-feature XGBoost model).",
+    )
+    title_word_count: int | None = Field(
+        default=None,
+        ge=0,
+        description="Optional word count metadata (not used by the current 7-feature XGBoost model).",
     )
 
     @field_validator("claim_text")
@@ -87,7 +109,7 @@ class VerificationResponse(BaseModel):
     the modular src/ architecture, ensuring a single wire format.
     """
 
-    media_id: Optional[str] = Field(
+    media_id: str | None = Field(
         default=None,
         description="Echo of the client-supplied media_id.",
     )
@@ -115,9 +137,34 @@ class VerificationResponse(BaseModel):
         ...,
         description="Evidence note from the top-matching fact-check article.",
     )
-    retrieved_sources: List[str] = Field(
+    retrieved_sources: list[str] = Field(
         default_factory=list,
         description="Titles of the top-k retrieved fact-check articles.",
+    )
+    feature_contributions: dict[str, float] | None = Field(
+        default=None,
+        description="Optional TreeSHAP per-feature attribution scores for the predicted class.",
+    )
+
+
+class BatchVerificationRequest(BaseModel):
+    """Batch payload containing 1 to 50 verification requests."""
+
+    items: list[VerificationRequest] = Field(
+        ...,
+        min_length=1,
+        max_length=50,
+        description="List of claims to verify (1–50 items per batch).",
+    )
+
+
+class BatchVerificationResponse(BaseModel):
+    """Batch response containing ordered verification results."""
+
+    total: int = Field(..., ge=1, description="Number of verified items.")
+    results: list[VerificationResponse] = Field(
+        ...,
+        description="Ordered verification results matching the input items.",
     )
 
     model_config = {

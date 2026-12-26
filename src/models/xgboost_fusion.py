@@ -9,7 +9,6 @@ returning a typed FusionResult dataclass.
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +48,7 @@ class FusionResult:
     confidence: float
     verdict_label: str
     raw_class: int
+    feature_contributions: dict[str, float] | None = None
 
 
 class XGBoostFuser:
@@ -81,8 +81,8 @@ class XGBoostFuser:
             self._model.load_model(str(self._model_path))
             self._ready = True
             logger.info("XGBoost fusion model loaded from '%s'.", self._model_path)
-        except Exception as exc:
-            logger.exception("Failed to load XGBoost model: %s", exc)
+        except Exception:
+            logger.exception("Failed to load XGBoost model")
 
     # ─── Public ───────────────────────────────────────────────────────────────
 
@@ -96,6 +96,10 @@ class XGBoostFuser:
         roberta_fake_text_prob: float,
         clip_score: float,
         rag_score: float,
+        roberta_prob_0: float | None = None,
+        roberta_prob_2: float = 0.0,
+        roberta_prob_3: float = 0.0,
+        roberta_prob_5: float = 0.0,
     ) -> FusionResult:
         """
         Run a single inference pass using the 7 features the model was trained on.
@@ -103,13 +107,20 @@ class XGBoostFuser:
         Parameters
         ----------
         roberta_fake_text_prob:
-            RoBERTa class-1 (Fake Text) probability (0–1). Class-0 (True) is
-            derived as its complement; classes 2, 3, 5 default to 0.0 since
-            the API does not expose per-class probabilities for those labels.
+            RoBERTa class-1 (Fake Text) probability (0–1).
         clip_score:
             CLIP image-text alignment score (0–1).
         rag_score:
             Truth score returned by the RAG retriever (0–1).
+        roberta_prob_0:
+            Optional RoBERTa class-0 (True) probability. Defaults to
+            ``1.0 - roberta_fake_text_prob`` when omitted.
+        roberta_prob_2:
+            Optional RoBERTa class-2 (Misleading Context) probability.
+        roberta_prob_3:
+            Optional RoBERTa class-3 (Fake Image) probability.
+        roberta_prob_5:
+            Optional RoBERTa class-5 (Manipulated Multimodal) probability.
 
         Returns
         -------
@@ -129,12 +140,13 @@ class XGBoostFuser:
         # was trained on. XGBoost 2.x enforces feature-name validation when the
         # model was trained with named columns — passing an anonymous numpy array
         # raises `feature_names mismatch`.
+        prob_0 = (1.0 - roberta_fake_text_prob) if roberta_prob_0 is None else roberta_prob_0
         feature_row = pd.DataFrame([{
-            "roberta_prob_0": 1.0 - roberta_fake_text_prob,  # P(True)
-            "roberta_prob_1": roberta_fake_text_prob,          # P(Fake Text)
-            "roberta_prob_2": 0.0,                             # P(Misleading) — not exposed by API
-            "roberta_prob_3": 0.0,                             # P(Fake Image) — not exposed by API
-            "roberta_prob_5": 0.0,                             # P(Manipulated) — not exposed by API
+            "roberta_prob_0": prob_0,                  # P(True)
+            "roberta_prob_1": roberta_fake_text_prob,  # P(Fake Text)
+            "roberta_prob_2": roberta_prob_2,          # P(Misleading)
+            "roberta_prob_3": roberta_prob_3,          # P(Fake Image)
+            "roberta_prob_5": roberta_prob_5,          # P(Manipulated)
             "clip_visual_score": clip_score,
             "rag_score": rag_score,
         }])
@@ -145,9 +157,34 @@ class XGBoostFuser:
         verdict_label = _VERDICT_MAP.get(raw_class, "Unclassified Variance")
         is_deepfake = raw_class != 0  # class 0 == "True" (not a deepfake)
 
+        contributions = self._compute_shap_contributions(feature_row, int(probabilities.argmax()))
+
         return FusionResult(
             is_deepfake=is_deepfake,
             confidence=round(confidence, 4),
             verdict_label=verdict_label,
             raw_class=raw_class,
+            feature_contributions=contributions,
         )
+
+    def _compute_shap_contributions(
+        self, feature_row: pd.DataFrame, class_idx: int
+    ) -> dict[str, float] | None:
+        """Compute native TreeSHAP feature attributions via XGBoost pred_contribs."""
+        if self._model is None:
+            return None
+        try:
+            booster = self._model.get_booster()
+            dmatrix = xgb.DMatrix(feature_row)
+            contribs = booster.predict(dmatrix, pred_contribs=True)
+            if contribs.ndim == 3:
+                row_contribs = contribs[0, class_idx, : len(_FEATURE_NAMES)]
+            else:
+                row_contribs = contribs[0, : len(_FEATURE_NAMES)]
+            return {
+                name: round(float(val), 4)
+                for name, val in zip(_FEATURE_NAMES, row_contribs)
+            }
+        except Exception:
+            logger.exception("Failed to compute SHAP feature contributions")
+            return None
