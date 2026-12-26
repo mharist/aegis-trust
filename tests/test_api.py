@@ -123,3 +123,11 @@ def test_verify_batch_endpoint_empty_list():
     """Test that /api/verify/batch rejects an empty items list with 422."""
     response = client.post("/api/verify/batch", json={"items": []})
     assert response.status_code == 422
+
+
+def test_metrics_endpoint():
+    """Test that /metrics returns Prometheus-formatted counters."""
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    assert "aegistrust_requests_total" in response.text
+    assert "aegistrust_verifications_total" in response.text

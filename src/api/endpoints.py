@@ -10,6 +10,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from src.core.config import settings
+from src.core.metrics import metrics
 from src.models.rag_retriever import RAGResult, RAGRetriever
 from src.models.xgboost_fusion import FusionResult, XGBoostFuser
 from src.schemas.verification import (
@@ -79,6 +80,8 @@ def _run_verification(payload: VerificationRequest) -> VerificationResponse:
             verdict_label="XGBoost Fusion Disabled (RAG-only)",
             raw_class=-1,
         )
+
+    metrics.record_verification(fusion_result.is_deepfake)
 
     return VerificationResponse(
         media_id=payload.media_id,
